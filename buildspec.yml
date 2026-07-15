@@ -1,0 +1,29 @@
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - echo "=== ECR Login ==="
+      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+      - IMAGE_TAG=$(echo $CODEBUILD_RESOLVED_SOURCE_VERSION | cut -c 1-8)
+      - IMAGE_URI=$ECR_REPO_URI:$IMAGE_TAG
+      - echo "Image URI = $IMAGE_URI"
+
+  build:
+    commands:
+      - echo "=== Docker Build ==="
+      - docker build -t $IMAGE_URI -f $DOCKERFILE_PATH/Dockerfile $DOCKERFILE_PATH
+      - docker tag $IMAGE_URI $ECR_REPO_URI:latest
+
+  post_build:
+    commands:
+      - echo "=== ECR Push ==="
+      - docker push $IMAGE_URI
+      - docker push $ECR_REPO_URI:latest
+      - echo "=== imagedefinitions.json ==="
+      - printf '[{"name":"%s","imageUri":"%s"}]' "$CONTAINER_NAME" "$IMAGE_URI" > imagedefinitions.json
+      - cat imagedefinitions.json
+
+artifacts:
+  files:
+    - imagedefinitions.json
